@@ -1,6 +1,6 @@
 # Improvement Plan for `analyze_codebase`
 
-Below is an implementation‑ready, incremental roadmap.  
+Below is an implementation‑ready, incremental roadmap.
 Each item is self‑contained—tackle them one‑by‑one.
 
 ---
@@ -107,9 +107,9 @@ Each item is self‑contained—tackle them one‑by‑one.
 
 ### Recommended Order of Implementation
 
-1. **Helpers & Progress Bar** (Items 1‑2)  
-2. **Resume & Reporter Registry** (Items 3‑6, low risk)  
-3. **Retry, Budget, Parallelism** (Items 5, 7, 4)  
+1. **Helpers & Progress Bar** (Items 1‑2)
+2. **Resume & Reporter Registry** (Items 3‑6, low risk)
+3. **Retry, Budget, Parallelism** (Items 5, 7, 4)
 4. **Logging, CLI, Tests** (Items 8‑10)
 
 Implementing this roadmap will make the analysis pipeline cleaner, faster, extensible, and easier to maintain—without changing existing functionality.

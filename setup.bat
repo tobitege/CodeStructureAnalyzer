@@ -30,6 +30,14 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
+:: Ensure pip is available for packaging smoke tests
+echo Ensuring pip is available...
+uv pip install pip
+if %ERRORLEVEL% NEQ 0 (
+    echo Error: Failed to install pip.
+    exit /b 1
+)
+
 :: Install requirements
 echo Installing requirements...
 uv pip install -r requirements.txt

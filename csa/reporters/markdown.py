@@ -249,8 +249,8 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
 
         # Ensure there is only one blank line before the END marker to avoid extra spacing
         new_content = re.sub(
-            r"\n{2,}(<!-- END_FILE_ANALYSES -->)",
-            r"\n\1",
+            r'\n{2,}(<!-- END_FILE_ANALYSES -->)',
+            r'\n\1',
             new_content,
             flags=re.MULTILINE,
         )
@@ -259,7 +259,7 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
         try:
             with open(self.output_file, 'w', encoding='utf-8') as f:
                 # Collapse multiple blank lines
-                new_content = re.sub(r"\n{3,}", "\n\n", new_content)
+                new_content = re.sub(r'\n{3,}', '\n\n', new_content)
                 f.write(new_content)
         except Exception as e:
             logger.error(f'Error writing to markdown file {self.output_file}: {str(e)}')
@@ -295,7 +295,7 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
                 # Write back the content without markers
                 with open(self.output_file, 'w', encoding='utf-8') as f:
                     # Collapse multiple blank lines
-                    new_content = re.sub(r"\n{3,}", "\n\n", new_content)
+                    new_content = re.sub(r'\n{3,}', '\n\n', new_content)
                     f.write(new_content)
 
                 logger.debug(f'Removed analysis markers from {self.output_file}')
@@ -341,7 +341,9 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
                 'node_id': node_id,
             }
 
-        dependencies: Dict[str, Set[str]] = {rel_path: set() for rel_path in file_entries}
+        dependencies: Dict[str, Set[str]] = {
+            rel_path: set() for rel_path in file_entries
+        }
 
         # Extract imports for each file and map them to known local files.
         for source_rel_path, entry in file_entries.items():
@@ -637,7 +639,11 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
                 # Only process lines that are not in code blocks
                 elif not in_code_block and code_block_language != 'mermaid':
                     # Skip stray language indicators (e.g., "python") that are not part of a fenced block
-                    if re.match(r'^(python|py|text|json|bash|sh|shell|javascript|js|typescript|ts|c#|csharp)\s*$', line.strip(), re.IGNORECASE):
+                    if re.match(
+                        r'^(python|py|text|json|bash|sh|shell|javascript|js|typescript|ts|c#|csharp)\s*$',
+                        line.strip(),
+                        re.IGNORECASE,
+                    ):
                         continue
                     # Remove stray triple backticks that appear within a line (not as fence)
                     if '```' in line:

@@ -351,7 +351,7 @@ def analyze_file(
             # Set retry parameters
             max_retries = 3
             retry_count = 0
-            llm_timeout = 20 # 20 second timeout for LLM requests
+            llm_timeout = 20  # 20 second timeout for LLM requests
 
             # Process chunk with retries on timeout
             while retry_count < max_retries:

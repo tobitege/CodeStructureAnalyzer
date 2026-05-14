@@ -91,7 +91,14 @@ def test_check_host_reachable(mock_create_connection):
     'argv, expected_lmstudio_host, expected_ollama_host',
     [
         (
-            ['cli.py', '/test/dir', '--llm-provider', 'lmstudio', '--llm-host', 'legacy:5000'],
+            [
+                'cli.py',
+                '/test/dir',
+                '--llm-provider',
+                'lmstudio',
+                '--llm-host',
+                'legacy:5000',
+            ],
             'legacy:5000',
             None,
         ),
@@ -110,7 +117,14 @@ def test_check_host_reachable(mock_create_connection):
             None,
         ),
         (
-            ['cli.py', '/test/dir', '--llm-provider', 'ollama', '--llm-host', 'legacy:11434'],
+            [
+                'cli.py',
+                '/test/dir',
+                '--llm-provider',
+                'ollama',
+                '--llm-host',
+                'legacy:11434',
+            ],
             None,
             'legacy:11434',
         ),
@@ -142,9 +156,9 @@ def test_host_precedence(
     expected_ollama_host,
 ):
     """Provider-specific host args must override legacy --llm-host."""
-    with patch('sys.argv', argv), patch('csa.cli.LMStudioProvider') as mock_lm_cls, patch(
-        'csa.cli.OllamaProvider'
-    ) as mock_ollama_cls:
+    with patch('sys.argv', argv), patch(
+        'csa.cli.LMStudioProvider'
+    ) as mock_lm_cls, patch('csa.cli.OllamaProvider') as mock_ollama_cls:
         mock_lm_cls.return_value = MagicMock()
         mock_ollama_cls.return_value = MagicMock()
         result = main()
@@ -171,7 +185,14 @@ def test_main_handles_lmstudio_error(
 
     with patch(
         'sys.argv',
-        ['cli.py', '/test/dir', '--llm-provider', 'lmstudio', '--lmstudio-host', 'local:1234'],
+        [
+            'cli.py',
+            '/test/dir',
+            '--llm-provider',
+            'lmstudio',
+            '--lmstudio-host',
+            'local:1234',
+        ],
     ):
         result = main()
 
@@ -191,7 +212,14 @@ def test_main_handles_ollama_error(
 
     with patch(
         'sys.argv',
-        ['cli.py', '/test/dir', '--llm-provider', 'ollama', '--ollama-host', 'local:11434'],
+        [
+            'cli.py',
+            '/test/dir',
+            '--llm-provider',
+            'ollama',
+            '--ollama-host',
+            'local:11434',
+        ],
     ):
         result = main()
 

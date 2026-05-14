@@ -11,6 +11,7 @@ from typing import Optional, Tuple
 from csa.analyzer import analyze_codebase
 from csa.config import config
 from csa.llm import (
+    LLMProvider,
     LMStudioProvider,
     LMStudioWebsocketError,
     OllamaError,
@@ -324,7 +325,9 @@ def validate_and_resolve_host(
     if check_reachable:
         host, port = resolved_host.split(':')
         if not check_host_reachable(host, port):
-            print(f'\nWARNING: Cannot connect to {host_type} provider at {resolved_host}')
+            print(
+                f'\nWARNING: Cannot connect to {host_type} provider at {resolved_host}'
+            )
             print('Make sure the service is running and accessible.')
             print('Continuing execution, but analysis may fail later.\n')
             logger.warning(f'{host_type} host {resolved_host} is not reachable')
@@ -431,9 +434,16 @@ def main():
             # Detect likely quoting mistakes where other options got swallowed
             invalid_patterns = [p for p in include_patterns if p.startswith('-')]
             if invalid_patterns:
-                print('\nERROR: Detected invalid include pattern(s):', ', '.join(invalid_patterns))
-                print('It looks like some CLI flags were captured inside the --include value.')
-                print('Ensure you wrap the patterns in quotes and place other flags AFTER the pattern, e.g.\n  --include "*.cs" --folders -o c:/temp/out.md')
+                print(
+                    '\nERROR: Detected invalid include pattern(s):',
+                    ', '.join(invalid_patterns),
+                )
+                print(
+                    'It looks like some CLI flags were captured inside the --include value.'
+                )
+                print(
+                    'Ensure you wrap the patterns in quotes and place other flags AFTER the pattern, e.g.\n  --include "*.cs" --folders -o c:/temp/out.md'
+                )
                 return 1
 
         exclude_patterns = None
@@ -441,14 +451,23 @@ def main():
             exclude_patterns = [p.strip() for p in args.exclude.split(',')]
             invalid_patterns = [p for p in exclude_patterns if p.startswith('-')]
             if invalid_patterns:
-                print('\nERROR: Detected invalid exclude pattern(s):', ', '.join(invalid_patterns))
-                print('It looks like some CLI flags were captured inside the --exclude value.')
-                print('Ensure you wrap the patterns in quotes and place other flags AFTER the pattern, e.g.\n  --exclude "*.Test.cs" --folders -o c:/temp/out.md')
+                print(
+                    '\nERROR: Detected invalid exclude pattern(s):',
+                    ', '.join(invalid_patterns),
+                )
+                print(
+                    'It looks like some CLI flags were captured inside the --exclude value.'
+                )
+                print(
+                    'Ensure you wrap the patterns in quotes and place other flags AFTER the pattern, e.g.\n  --exclude "*.Test.cs" --folders -o c:/temp/out.md'
+                )
                 return 1
 
         supported_providers = ['lmstudio', 'ollama']
         selected_provider = (
-            args.llm_provider.lower() if args.llm_provider else config.LLM_PROVIDER.lower()
+            args.llm_provider.lower()
+            if args.llm_provider
+            else config.LLM_PROVIDER.lower()
         )
         if selected_provider not in supported_providers:
             print(f'\nERROR: Unsupported LLM provider: {args.llm_provider}')
@@ -491,6 +510,7 @@ def main():
         elif selected_provider == 'ollama' and legacy_host:
             selected_ollama_host = legacy_host
 
+        llm_provider: LLMProvider
         if selected_provider == 'lmstudio':
             llm_provider = LMStudioProvider(host=selected_lmstudio_host)
         else:
@@ -626,9 +646,7 @@ def main():
             return 1
         elif isinstance(e, OllamaError):
             logger.error(f'Error connecting to Ollama: {str(e)}')
-            print(
-                f'\nError: Unable to connect to Ollama at {selected_ollama_host}'
-            )
+            print(f'\nError: Unable to connect to Ollama at {selected_ollama_host}')
             print('Please make sure Ollama is running and accessible.')
             print('You can start Ollama or use a different LLM provider.')
             return 1

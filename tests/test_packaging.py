@@ -1,8 +1,24 @@
 import os
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
+
+
+def run_packaging_command(args, cwd):
+    """Run packaging commands with captured output for reliable diagnostics."""
+    with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace') as log:
+        result = subprocess.run(
+            args,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+        log.seek(0)
+        output = log.read()
+    assert result.returncode == 0, output
 
 
 def test_wheel_includes_subpackages_and_cli_runs(tmp_path):
@@ -15,7 +31,7 @@ def test_wheel_includes_subpackages_and_cli_runs(tmp_path):
     install_dir.mkdir()
     smoke_dir.mkdir()
 
-    subprocess.run(
+    run_packaging_command(
         [
             sys.executable,
             '-m',
@@ -26,8 +42,7 @@ def test_wheel_includes_subpackages_and_cli_runs(tmp_path):
             '-w',
             str(dist_dir),
         ],
-        check=True,
-        cwd=repo_root,
+        repo_root,
     )
 
     wheels = sorted(dist_dir.glob('csa-*.whl'))
@@ -39,7 +54,7 @@ def test_wheel_includes_subpackages_and_cli_runs(tmp_path):
     assert any(name.startswith('csa/reporters/') for name in names)
     assert any(name.startswith('csa/retrieval/') for name in names)
 
-    subprocess.run(
+    run_packaging_command(
         [
             sys.executable,
             '-m',
@@ -50,8 +65,7 @@ def test_wheel_includes_subpackages_and_cli_runs(tmp_path):
             str(install_dir),
             str(wheel_path),
         ],
-        check=True,
-        cwd=repo_root,
+        repo_root,
     )
 
     env = os.environ.copy()
@@ -70,6 +84,7 @@ def test_wheel_includes_subpackages_and_cli_runs(tmp_path):
         ],
         cwd=smoke_dir,
         env=env,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
     )
@@ -79,6 +94,7 @@ def test_wheel_includes_subpackages_and_cli_runs(tmp_path):
         [sys.executable, '-m', 'csa.cli', '--help'],
         cwd=smoke_dir,
         env=env,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
     )

@@ -70,7 +70,9 @@ def test_analyze_file(sample_code_file, mock_code_analyzer):
         assert 'dependencies' in analysis
 
 
-def test_analyze_file_uses_preloaded_lines(sample_code_file, mock_code_analyzer, monkeypatch):
+def test_analyze_file_uses_preloaded_lines(
+    sample_code_file, mock_code_analyzer, monkeypatch
+):
     """analyze_file should pass preloaded lines into chunk reads."""
     import csa.analyzer as analyzer_module
 
