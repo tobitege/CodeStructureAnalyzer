@@ -216,3 +216,49 @@ def test_mermaid_diagram_uses_unique_nodes_for_duplicate_basenames(temp_dir):
 
     assert 'a/utils.py' in diagram
     assert 'b/utils.py' in diagram
+
+
+def test_markdown_finalize_keeps_link_punctuation(tmp_path, caplog):
+    caplog.set_level('INFO', logger='csa.reporters.markdown')
+    output = tmp_path / 'headings.md'
+    output.write_text(
+        '# Project!\n\n'
+        '## Plain heading:\n\n'
+        '## [Docs](https://example.com/guide?):\n\n'
+        '## [Reference](https://example.com/ref!)\n\n'
+        'Ordinary sentence!\n',
+        encoding='utf-8',
+    )
+
+    MarkdownAnalysisReporter(str(output)).finalize()
+
+    assert output.read_text(encoding='utf-8') == (
+        '# Project\n\n'
+        '## Plain heading\n\n'
+        '## [Docs](https://example.com/guide?):\n\n'
+        '## [Reference](https://example.com/ref!)\n\n'
+        'Ordinary sentence!\n'
+    )
+    assert 'Successfully formatted markdown file with mdformat' in caplog.text
+
+
+def test_markdown_finalize_preserves_code_and_mermaid(tmp_path, caplog):
+    caplog.set_level('INFO', logger='csa.reporters.markdown')
+    output = tmp_path / 'fences.md'
+    code = '````python\n# Sample:\nprint("```")\n````'
+    mermaid = '```mermaid\ngraph TD\n    A["Start"] --> B["Finish"]\n```'
+    output.write_text(
+        f'# Project\n\n{code}\n\n{mermaid}\n\n```\nplain text\n```\n\n'
+        'PLACEHOLDER_BLOCK_CODE_0\n\n'
+        '## Next section!\n',
+        encoding='utf-8',
+    )
+
+    MarkdownAnalysisReporter(str(output)).finalize()
+
+    assert output.read_text(encoding='utf-8') == (
+        f'# Project\n\n{code}\n\n{mermaid}\n\n```text\nplain text\n```\n\n'
+        'PLACEHOLDER_BLOCK_CODE_0\n\n'
+        '## Next section\n'
+    )
+    assert 'Successfully formatted markdown file with mdformat' in caplog.text
