@@ -3,10 +3,77 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+from uuid import uuid4
 
 from csa.reporters.reporters import BaseAnalysisReporter
 
 logger = logging.getLogger(__name__)
+
+
+def _trim_heading_punctuation(line: str, punctuation: str = '.,:;!?') -> str:
+    if not line.startswith('#') or line[-1:] not in punctuation:
+        return line
+
+    heading = line.lstrip('#')
+    if not heading or not heading[0].isspace():
+        return line
+
+    # Leave link destination punctuation alone, and preserve a colon after a
+    # link (the formatter uses this style for introductory link headings).
+    if line.endswith('):'):
+        label_start = heading.find('[')
+        if label_start != -1 and heading.find('](', label_start + 1, -2) != -1:
+            return line
+
+    return line[:-1]
+
+
+def _backtick_fence_length(line: str) -> int:
+    stripped = line.lstrip()
+    return len(stripped) - len(stripped.lstrip('`'))
+
+
+def _is_closing_fence(line: str, opening_length: int) -> bool:
+    return (
+        _backtick_fence_length(line) >= opening_length
+        and not line.strip().strip('`')
+    )
+
+
+def _protect_fenced_blocks(content: str) -> Tuple[str, Dict[str, str]]:
+    # Use a per-document marker so Markdown text cannot be mistaken for a block
+    # placeholder. Restore by lookup in one pass, not one scan per block.
+    prefix = f'CSAFENCE{uuid4().hex}BLOCK'
+    lines = content.split('\n')
+    output = []
+    blocks: Dict[str, str] = {}
+    start = None
+    opening_length = 0
+
+    def save_block(first: int, end: int) -> None:
+        marker = f'{prefix}{len(blocks)}END'
+        blocks[marker] = '\n'.join(lines[first:end])
+        line = lines[first]
+        indent = line[: len(line) - len(line.lstrip())]
+        output.append(indent + marker)
+
+    for index, line in enumerate(lines):
+        if start is not None:
+            if _is_closing_fence(line, opening_length):
+                save_block(start, index + 1)
+                start = None
+            continue
+
+        opening_length = _backtick_fence_length(line)
+        if opening_length >= 3:
+            start = index
+        else:
+            output.append(line)
+
+    if start is not None:
+        save_block(start, len(lines))
+
+    return '\n'.join(output), blocks
 
 
 class MarkdownAnalysisReporter(BaseAnalysisReporter):
@@ -611,33 +678,22 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
 
             # Process the content line by line to fix common issues
             lines = content.split('\n')
-            in_code_block = False
-            code_block_language = None
+            opening_fence_length = 0
             processed_lines: List[str] = []
+            heading_indices: Set[int] = set()
             seen_headings = set()  # Track headings to eliminate duplicates
             first_h1_found = False  # Track if we've found the first h1 heading
 
             for line in lines:
-                # Check if we're entering or exiting a code block
-                if line.strip().startswith('```'):
-                    if not in_code_block:
-                        # Starting a code block
-                        in_code_block = True
-                        # Fix MD040 - ensure code blocks have a language specified
-                        stripped_line = line.strip()
-                        if stripped_line == '```' or stripped_line == '```\n':
-                            line = '```text'
-                        elif len(stripped_line) > 3 and stripped_line[3:].strip() == '':
-                            # Handle cases where there might be spaces after the backticks
-                            line = '```text'
-                        # Keep track of language to know if it's a mermaid diagram
-                        code_block_language = line.strip().replace('```', '').strip()
-                    else:
-                        # Ending a code block
-                        in_code_block = False
-                        code_block_language = None
-                # Only process lines that are not in code blocks
-                elif not in_code_block and code_block_language != 'mermaid':
+                fence_length = _backtick_fence_length(line)
+                if opening_fence_length:
+                    if _is_closing_fence(line, opening_fence_length):
+                        opening_fence_length = 0
+                elif fence_length >= 3:
+                    opening_fence_length = fence_length
+                    if not line.strip().strip('`'):
+                        line = line.rstrip() + 'text'
+                else:
                     # Skip stray language indicators (e.g., "python") that are not part of a fenced block
                     if re.match(
                         r'^(python|py|text|json|bash|sh|shell|javascript|js|typescript|ts|c#|csharp)\s*$',
@@ -667,11 +723,7 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
                         line = re.sub(r'^(\s*[-*])\s{2,}', r'\1 ', line)
 
                     # Fix MD026 - no trailing punctuation in headings
-                    if re.match(r'^#+\s+.*[.,:;!?]$', line):
-                        # Don't remove trailing punctuation if it's part of a URL or path
-                        if not re.search(r'\[[^\]]+\]\([^\)]+[.,:;!?]\)$', line):
-                            # Remove trailing punctuation
-                            line = re.sub(r'[.,:;!?]$', '', line)
+                    line = _trim_heading_punctuation(line)
 
                     # Handle MD025 - Single-title/single-h1
                     if line.strip().startswith('# '):  # Exact h1 match
@@ -699,6 +751,7 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
                             # Ensure proper spacing around headings
                             if processed_lines and processed_lines[-1].strip():
                                 processed_lines.append('')
+                            heading_indices.add(len(processed_lines))
 
                 processed_lines.append(line)
 
@@ -706,7 +759,7 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
             final_lines = []
             for i, line in enumerate(processed_lines):
                 final_lines.append(line)
-                if line.strip().startswith('#') and not line.strip().startswith('```'):
+                if i in heading_indices:
                     if i + 1 < len(processed_lines) and processed_lines[i + 1].strip():
                         final_lines.append('')
 
@@ -730,50 +783,13 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
                 with open(self.output_file, 'r', encoding='utf-8') as f:
                     content = f.read()
 
-                # Extract and save code blocks and mermaid diagrams
-                code_blocks = []
-                mermaid_blocks = []
-
-                # Simple placeholder pattern
-                placeholder_pattern = 'PLACEHOLDER_BLOCK_{}'
-
-                # Extract code blocks
-                code_block_pattern = r'```(.*?)\n(.*?)```'
-
-                def replace_code_block(match):
-                    lang = match.group(1).strip()
-                    code = match.group(2)
-                    if lang == 'mermaid':
-                        mermaid_blocks.append((lang, code))
-                        return placeholder_pattern.format(
-                            f'MERMAID_{len(mermaid_blocks)-1}'
-                        )
-                    else:
-                        code_blocks.append((lang, code))
-                        return placeholder_pattern.format(f'CODE_{len(code_blocks)-1}')
-
-                # Replace code blocks with placeholders
-                content_with_placeholders = re.sub(
-                    code_block_pattern, replace_code_block, content, flags=re.DOTALL
-                )
+                # Keep code and Mermaid bodies out of the formatter.
+                content_with_placeholders, blocks = _protect_fenced_blocks(content)
 
                 # Format the markdown content
                 formatted_content = mdformat.text(
                     content_with_placeholders, extensions=extensions, options=options
                 )
-
-                # Restore code blocks and mermaid diagrams
-                for i, (lang, code) in enumerate(code_blocks):
-                    placeholder = placeholder_pattern.format(f'CODE_{i}')
-                    formatted_content = formatted_content.replace(
-                        placeholder, f'```{lang}\n{code}```'
-                    )
-
-                for i, (lang, code) in enumerate(mermaid_blocks):
-                    placeholder = placeholder_pattern.format(f'MERMAID_{i}')
-                    formatted_content = formatted_content.replace(
-                        placeholder, f'```{lang}\n{code}```'
-                    )
 
                 # Fix spaces after list markers in the formatted content (for any that mdformat might have missed)
                 formatted_lines = formatted_content.split('\n')
@@ -784,11 +800,8 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
                     if re.match(r'^(\s*[-*])\s{2,}', line):
                         formatted_lines[i] = re.sub(r'^(\s*[-*])\s{2,}', r'\1 ', line)
 
-                    # Fix trailing colons in headings (might be reintroduced by mdformat)
-                    if re.match(r'^#+\s+.*:$', line) and not re.match(
-                        r'^#+\s+.*\[.*\]\(.*\):$', line
-                    ):
-                        formatted_lines[i] = line[:-1]  # Remove the trailing colon
+                    # Fix trailing colons outside fenced blocks.
+                    formatted_lines[i] = _trim_heading_punctuation(formatted_lines[i], ':')
 
                     # Handle MD025 again (in case mdformat changed anything)
                     if line.strip().startswith('# '):  # Exact h1 match
@@ -798,7 +811,9 @@ class MarkdownAnalysisReporter(BaseAnalysisReporter):
                             # Convert additional h1 headings to h2
                             formatted_lines[i] = '#' + line
 
-                formatted_content = '\n'.join(formatted_lines)
+                formatted_content = '\n'.join(
+                    blocks.get(line.strip(), line) for line in formatted_lines
+                )
 
                 # Write the formatted content back to the file
                 with open(self.output_file, 'w', encoding='utf-8') as f:
